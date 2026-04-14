@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Expense Splitter</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0f1117;
+      --surface:  #1a1d27;
+      --border:   #2a2d3d;
+      --accent:   #4f8ef7;
+      --green:    #3ecf8e;
+      --red:      #f87171;
+      --muted:    #6b7280;
+      --text:     #e5e7eb;
+      --subtext:  #9ca3af;
+      --radius:   12px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      min-height: 100vh;
+      padding: 24px 16px 60px;
+    }
+
+    h1 { font-size: 1.6rem; font-weight: 700; margin-bottom: 4px; }
+    h2 { font-size: 1rem; font-weight: 600; color: var(--subtext); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 12px; }
+
+    .header { max-width: 760px; margin: 0 auto 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .header-left p { color: var(--subtext); font-size: .9rem; margin-top: 2px; }
+
+    .currency-select {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: .9rem;
+      cursor: pointer;
+    }
+
+    .layout { max-width: 760px; margin: 0 auto; display: grid; gap: 20px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    /* People */
+    .people-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .people-row input { flex: 1; }
+    .pill-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 999px; padding: 4px 12px;
+      font-size: .875rem;
+    }
+    .pill button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 1rem; line-height: 1; padding: 0; }
+    .pill button:hover { color: var(--red); }
+
+    /* Form */
+    .form-grid { display: grid; gap: 12px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 500px) { .form-row { grid-template-columns: 1fr; } }
+
+    label { display: block; font-size: .8rem; color: var(--subtext); margin-bottom: 4px; font-weight: 500; }
+
+    input, select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 9px 12px;
+      font-size: .9rem;
+      outline: none;
+      transition: border-color .15s;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    input::placeholder { color: var(--muted); }
+
+    .split-options { display: flex; gap: 8px; flex-wrap: wrap; }
+    .split-btn {
+      background: var(--bg); border: 1px solid var(--border);
+      color: var(--subtext); border-radius: 8px;
+      padding: 7px 14px; font-size: .85rem; cursor: pointer;
+      transition: all .15s;
+    }
+    .split-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    #custom-split-grid { display: grid; gap: 8px; margin-top: 10px; }
+    .custom-person-row { display: flex; align-items: center; gap: 10px; }
+    .custom-person-row span { min-width: 80px; font-size: .875rem; }
+    .custom-person-row input { width: 90px; }
+
+    #selected-people-section { margin-top: 10px; }
+    .checkbox-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .checkbox-label {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 12px;
+      font-size: .875rem; cursor: pointer;
+      user-select: none; transition: border-color .15s;
+    }
+    .checkbox-label:has(input:checked) { border-color: var(--accent); color: var(--accent); }
+
+    .btn {
+      padding: 10px 20px; border-radius: 8px; font-size: .9rem;
+      font-weight: 600; cursor: pointer; border: none; transition: opacity .15s;
+    }
+    .btn:hover { opacity: .85; }
+    .btn-primary { background: var(--accent); color: #fff; width: 100%; margin-top: 4px; }
+    .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--subtext); font-size: .8rem; padding: 5px 12px; }
+    .btn-ghost:hover { border-color: var(--red); color: var(--red); }
+
+    /* Expenses list */
+    .expense-item {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      padding: 12px 0; border-bottom: 1px solid var(--border); gap: 12px;
+    }
+    .expense-item:last-child { border-bottom: none; }
+    .expense-desc { font-weight: 500; font-size: .95rem; }
+    .expense-meta { font-size: .8rem; color: var(--subtext); margin-top: 3px; }
+    .expense-amount { font-weight: 700; font-size: 1rem; white-space: nowrap; }
+
+    /* Balances */
+    .balance-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 0; border-bottom: 1px solid var(--border);
+    }
+    .balance-item:last-child { border-bottom: none; }
+    .balance-name { font-weight: 500; }
+    .balance-amount { font-weight: 700; }
+    .positive { color: var(--green); }
+    .negative { color: var(--red); }
+    .zero { color: var(--muted); }
+
+    /* Settlement */
+    .settlement-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 16px;
+      background: var(--bg); border-radius: 8px;
+      margin-bottom: 8px; font-size: .95rem;
+    }
+    .settlement-item:last-child { margin-bottom: 0; }
+    .settle-arrow { color: var(--accent); font-size: 1.1rem; }
+    .settle-amount { margin-left: auto; font-weight: 700; color: var(--green); }
+
+    .empty-state { color: var(--muted); font-size: .9rem; padding: 8px 0; }
+
+    .clear-row { display: flex; justify-content: flex-end; margin-top: 8px; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <h1>💸 Expense Splitter</h1>
+    <p>Add people, log expenses, settle up.</p>
+  </div>
+  <select class="currency-select" id="currency-select">
+    <option value="$">$ USD</option>
+    <option value="€">€ EUR</option>
+    <option value="£">£ GBP</option>
+    <option value="¥">¥ JPY</option>
+  </select>
+</div>
+
+<div class="layout">
+
+  <!-- People -->
+  <div class="card">
+    <h2>People</h2>
+    <div class="people-row">
+      <input type="text" id="person-input" placeholder="Name" maxlength="30" />
+      <button class="btn btn-primary" style="width:auto" onclick="addPerson()">Add</button>
+    </div>
+    <div class="pill-list" id="pill-list">
+      <span class="empty-state">No people yet — add someone above.</span>
+    </div>
+  </div>
+
+  <!-- Add expense -->
+  <div class="card">
+    <h2>Add Expense</h2>
+    <div class="form-grid">
+      <div>
+        <label>Description</label>
+        <input type="text" id="desc-input" placeholder="e.g. Dinner at Lateral" />
+      </div>
+      <div class="form-row">
+        <div>
+          <label>Amount</label>
+          <input type="number" id="amount-input" placeholder="0.00" min="0" step="0.01" />
+        </div>
+        <div>
+          <label>Paid by</label>
+          <select id="payer-select"><option value="">— select —</option></select>
+        </div>
+      </div>
+      <div>
+        <label>Split</label>
+        <div class="split-options">
+          <button class="split-btn active" onclick="setSplit('equal')" id="btn-equal">Equal (all)</button>
+          <button class="split-btn" onclick="setSplit('selected')" id="btn-selected">Equal (selected)</button>
+          <button class="split-btn" onclick="setSplit('custom')" id="btn-custom">Custom amounts</button>
+        </div>
+
+        <div id="selected-people-section" style="display:none">
+          <div style="margin-top:10px">
+            <label>Split among</label>
+            <div class="checkbox-list" id="checkbox-list"></div>
+          </div>
+        </div>
+
+        <div id="custom-split-grid" style="display:none"></div>
+      </div>
+
+      <button class="btn btn-primary" onclick="addExpense()">Add Expense</button>
+    </div>
+  </div>
+
+  <!-- Expenses log -->
+  <div class="card">
+    <h2>Expenses</h2>
+    <div id="expense-list"><span class="empty-state">No expenses yet.</span></div>
+    <div class="clear-row">
+      <button class="btn btn-ghost" onclick="clearAll()">Clear everything</button>
+    </div>
+  </div>
+
+  <!-- Balances -->
+  <div class="card">
+    <h2>Balances</h2>
+    <div id="balance-list"><span class="empty-state">Add expenses to see balances.</span></div>
+  </div>
+
+  <!-- Settlement -->
+  <div class="card">
+    <h2>Settle Up</h2>
+    <div id="settlement-list"><span class="empty-state">Nothing to settle yet.</span></div>
+  </div>
+
+</div>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────────────
+
+  let people = [];
+  let expenses = [];
+  let splitMode = 'equal';
+  let currency = '$';
+
+  // ── Currency ───────────────────────────────────────────────────────────────
+
+  document.getElementById('currency-select').addEventListener('change', e => {
+    currency = e.target.value;
+    render();
+  });
+
+  // ── People ─────────────────────────────────────────────────────────────────
+
+  document.getElementById('person-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') addPerson();
+  });
+
+  function addPerson() {
+    const input = document.getElementById('person-input');
+    const name = input.value.trim();
+    if (!name || people.includes(name)) { input.focus(); return; }
+    people.push(name);
+    input.value = '';
+    input.focus();
+    render();
+  }
+
+  function removePerson(name) {
+    if (expenses.some(e => e.payer === name || name in e.shares)) {
+      alert(`${name} is part of existing expenses and can't be removed.`);
+      return;
+    }
+    people = people.filter(p => p !== name);
+    render();
+  }
+
+  // ── Split mode ─────────────────────────────────────────────────────────────
+
+  function setSplit(mode) {
+    splitMode = mode;
+    ['equal', 'selected', 'custom'].forEach(m => {
+      document.getElementById(`btn-${m}`).classList.toggle('active', m === mode);
+    });
+    document.getElementById('selected-people-section').style.display = mode === 'selected' ? '' : 'none';
+    document.getElementById('custom-split-grid').style.display = mode === 'custom' ? '' : 'none';
+    if (mode === 'custom') renderCustomGrid();
+    if (mode === 'selected') renderCheckboxes();
+  }
+
+  function renderCheckboxes() {
+    const el = document.getElementById('checkbox-list');
+    el.innerHTML = people.map(p => `
+      <label class="checkbox-label">
+        <input type="checkbox" value="${p}" checked /> ${p}
+      </label>
+    `).join('');
+  }
+
+  function renderCustomGrid() {
+    const el = document.getElementById('custom-split-grid');
+    el.innerHTML = people.map(p => `
+      <div class="custom-person-row">
+        <span>${p}</span>
+        <input type="number" id="custom-${p}" placeholder="0.00" min="0" step="0.01" />
+      </div>
+    `).join('');
+  }
+
+  // ── Add expense ────────────────────────────────────────────────────────────
+
+  function addExpense() {
+    const desc = document.getElementById('desc-input').value.trim();
+    const amount = parseFloat(document.getElementById('amount-input').value);
+    const payer = document.getElementById('payer-select').value;
+
+    if (!desc) { alert('Add a description.'); return; }
+    if (isNaN(amount) || amount <= 0) { alert('Enter a valid amount.'); return; }
+    if (!payer) { alert('Select who paid.'); return; }
+    if (people.length < 2) { alert('Add at least 2 people.'); return; }
+
+    let shares = {};
+
+    if (splitMode === 'equal') {
+      const share = amount / people.length;
+      people.forEach(p => shares[p] = share);
+
+    } else if (splitMode === 'selected') {
+      const checked = [...document.querySelectorAll('#checkbox-list input:checked')].map(el => el.value);
+      if (checked.length === 0) { alert('Select at least one person to split among.'); return; }
+      const share = amount / checked.length;
+      checked.forEach(p => shares[p] = share);
+
+    } else {
+      let total = 0;
+      people.forEach(p => {
+        const val = parseFloat(document.getElementById(`custom-${p}`)?.value || 0);
+        shares[p] = isNaN(val) ? 0 : val;
+        total += shares[p];
+      });
+      if (Math.abs(total - amount) > 0.01) {
+        alert(`Custom amounts total ${currency}${total.toFixed(2)} but expense is ${currency}${amount.toFixed(2)}. They must match.`);
+        return;
+      }
+    }
+
+    expenses.push({ id: Date.now(), desc, amount, payer, shares, splitMode });
+    document.getElementById('desc-input').value = '';
+    document.getElementById('amount-input').value = '';
+    document.getElementById('payer-select').value = '';
+    render();
+  }
+
+  function removeExpense(id) {
+    expenses = expenses.filter(e => e.id !== id);
+    render();
+  }
+
+  function clearAll() {
+    if (!confirm('Clear all people and expenses?')) return;
+    people = [];
+    expenses = [];
+    render();
+  }
+
+  // ── Calculations ───────────────────────────────────────────────────────────
+
+  function calcBalances() {
+    const balances = {};
+    people.forEach(p => balances[p] = 0);
+    expenses.forEach(({ payer, amount, shares }) => {
+      balances[payer] = (balances[payer] || 0) + amount;
+      Object.entries(shares).forEach(([p, share]) => {
+        balances[p] = (balances[p] || 0) - share;
+      });
+    });
+    return balances;
+  }
+
+  function calcSettlements(balances) {
+    // Greedy debt simplification: match largest debtor with largest creditor
+    const creditors = [], debtors = [];
+    Object.entries(balances).forEach(([name, bal]) => {
+      const b = Math.round(bal * 100) / 100;
+      if (b > 0.005) creditors.push({ name, amount: b });
+      else if (b < -0.005) debtors.push({ name, amount: -b });
+    });
+    creditors.sort((a, b) => b.amount - a.amount);
+    debtors.sort((a, b) => b.amount - a.amount);
+
+    const settlements = [];
+    while (creditors.length && debtors.length) {
+      const c = creditors[0], d = debtors[0];
+      const settled = Math.min(c.amount, d.amount);
+      settlements.push({ from: d.name, to: c.name, amount: settled });
+      c.amount -= settled;
+      d.amount -= settled;
+      if (c.amount < 0.005) creditors.shift();
+      if (d.amount < 0.005) debtors.shift();
+    }
+    return settlements;
+  }
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+
+  function render() {
+    renderPills();
+    renderPayerSelect();
+    renderExpenses();
+    if (splitMode === 'custom') renderCustomGrid();
+    if (splitMode === 'selected') renderCheckboxes();
+    const balances = calcBalances();
+    renderBalances(balances);
+    renderSettlements(calcSettlements(balances));
+  }
+
+  function renderPills() {
+    const el = document.getElementById('pill-list');
+    if (people.length === 0) {
+      el.innerHTML = '<span class="empty-state">No people yet — add someone above.</span>';
+      return;
+    }
+    el.innerHTML = people.map(p => `
+      <div class="pill">
+        ${p}
+        <button onclick="removePerson('${p}')" title="Remove">×</button>
+      </div>
+    `).join('');
+  }
+
+  function renderPayerSelect() {
+    const sel = document.getElementById('payer-select');
+    const current = sel.value;
+    sel.innerHTML = '<option value="">— select —</option>' +
+      people.map(p => `<option value="${p}" ${p === current ? 'selected' : ''}>${p}</option>`).join('');
+  }
+
+  function renderExpenses() {
+    const el = document.getElementById('expense-list');
+    if (expenses.length === 0) {
+      el.innerHTML = '<span class="empty-state">No expenses yet.</span>';
+      return;
+    }
+    el.innerHTML = expenses.map(e => {
+      const splitDesc = e.splitMode === 'equal'
+        ? `Split equally among ${people.length}`
+        : e.splitMode === 'selected'
+          ? `Split among ${Object.keys(e.shares).length}`
+          : 'Custom split';
+      return `
+        <div class="expense-item">
+          <div>
+            <div class="expense-desc">${e.desc}</div>
+            <div class="expense-meta">${e.payer} paid · ${splitDesc}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px">
+            <span class="expense-amount">${currency}${e.amount.toFixed(2)}</span>
+            <button class="btn btn-ghost" onclick="removeExpense(${e.id})">✕</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderBalances(balances) {
+    const el = document.getElementById('balance-list');
+    if (people.length === 0) {
+      el.innerHTML = '<span class="empty-state">Add expenses to see balances.</span>';
+      return;
+    }
+    el.innerHTML = Object.entries(balances).map(([name, bal]) => {
+      const rounded = Math.round(bal * 100) / 100;
+      const cls = rounded > 0.005 ? 'positive' : rounded < -0.005 ? 'negative' : 'zero';
+      const label = rounded > 0.005 ? `gets back ${currency}${rounded.toFixed(2)}`
+                  : rounded < -0.005 ? `owes ${currency}${Math.abs(rounded).toFixed(2)}`
+                  : 'settled up';
+      return `
+        <div class="balance-item">
+          <span class="balance-name">${name}</span>
+          <span class="balance-amount ${cls}">${label}</span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderSettlements(settlements) {
+    const el = document.getElementById('settlement-list');
+    if (settlements.length === 0) {
+      el.innerHTML = '<span class="empty-state">Nothing to settle yet.</span>';
+      return;
+    }
+    el.innerHTML = settlements.map(s => `
+      <div class="settlement-item">
+        <span>${s.from}</span>
+        <span class="settle-arrow">→</span>
+        <span>${s.to}</span>
+        <span class="settle-amount">${currency}${s.amount.toFixed(2)}</span>
+      </div>
+    `).join('');
+  }
+
+  render();
+</script>
+</body>
+</html>
