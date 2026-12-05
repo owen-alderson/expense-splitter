@@ -344,14 +344,12 @@
     let shares = {};
 
     if (splitMode === 'equal') {
-      const share = amount / people.length;
-      people.forEach(p => shares[p] = share);
+      shares = splitEvenly(amount, people);
 
     } else if (splitMode === 'selected') {
       const checked = [...document.querySelectorAll('#checkbox-list input:checked')].map(el => el.value);
       if (checked.length === 0) { alert('Select at least one person to split among.'); return; }
-      const share = amount / checked.length;
-      checked.forEach(p => shares[p] = share);
+      shares = splitEvenly(amount, checked);
 
     } else {
       let total = 0;
@@ -386,6 +384,14 @@
   }
 
   // ── Calculations ───────────────────────────────────────────────────────────
+
+  // Whole cents that add up to the amount: $10 over 3 is 3.34, 3.33, 3.33, not 3.333... each,
+  // which shows as 3.33 three times and loses a cent between balances and settlements.
+  function splitEvenly(amount, names) {
+    const cents = Math.round(amount * 100), base = Math.floor(cents / names.length);
+    const extra = cents - base * names.length;
+    return Object.fromEntries(names.map((name, i) => [name, (base + (i < extra ? 1 : 0)) / 100]));
+  }
 
   function calcBalances() {
     const balances = {};
