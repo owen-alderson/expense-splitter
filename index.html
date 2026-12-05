@@ -333,7 +333,8 @@
 
   function addExpense() {
     const desc = document.getElementById('desc-input').value.trim();
-    const amount = parseFloat(document.getElementById('amount-input').value);
+    // Whole cents, so the payer is credited exactly what the shares add up to
+    const amount = Math.round(parseFloat(document.getElementById('amount-input').value) * 100) / 100;
     const payer = document.getElementById('payer-select').value;
 
     if (!desc) { alert('Add a description.'); return; }
