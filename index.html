@@ -272,6 +272,11 @@
     if (e.key === 'Enter') addPerson();
   });
 
+  // Names and descriptions are typed by the user; escape them before they go into HTML.
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  }
+
   function addPerson() {
     const input = document.getElementById('person-input');
     const name = input.value.trim();
@@ -282,7 +287,8 @@
     render();
   }
 
-  function removePerson(name) {
+  function removePerson(index) {
+    const name = people[index];
     if (expenses.some(e => e.payer === name || name in e.shares)) {
       alert(`${name} is part of existing expenses and can't be removed.`);
       return;
@@ -308,17 +314,17 @@
     const el = document.getElementById('checkbox-list');
     el.innerHTML = people.map(p => `
       <label class="checkbox-label">
-        <input type="checkbox" value="${p}" checked /> ${p}
+        <input type="checkbox" value="${esc(p)}" checked /> ${esc(p)}
       </label>
     `).join('');
   }
 
   function renderCustomGrid() {
     const el = document.getElementById('custom-split-grid');
-    el.innerHTML = people.map(p => `
+    el.innerHTML = people.map((p, i) => `
       <div class="custom-person-row">
-        <span>${p}</span>
-        <input type="number" id="custom-${p}" placeholder="0.00" min="0" step="0.01" />
+        <span>${esc(p)}</span>
+        <input type="number" id="custom-${i}" placeholder="0.00" min="0" step="0.01" />
       </div>
     `).join('');
   }
@@ -349,8 +355,8 @@
 
     } else {
       let total = 0;
-      people.forEach(p => {
-        const val = parseFloat(document.getElementById(`custom-${p}`)?.value || 0);
+      people.forEach((p, i) => {
+        const val = parseFloat(document.getElementById(`custom-${i}`)?.value || 0);
         shares[p] = isNaN(val) ? 0 : val;
         total += shares[p];
       });
@@ -436,10 +442,10 @@
       el.innerHTML = '<span class="empty-state">No people yet — add someone above.</span>';
       return;
     }
-    el.innerHTML = people.map(p => `
+    el.innerHTML = people.map((p, i) => `
       <div class="pill">
-        ${p}
-        <button onclick="removePerson('${p}')" title="Remove">×</button>
+        ${esc(p)}
+        <button onclick="removePerson(${i})" title="Remove">×</button>
       </div>
     `).join('');
   }
@@ -448,7 +454,7 @@
     const sel = document.getElementById('payer-select');
     const current = sel.value;
     sel.innerHTML = '<option value="">— select —</option>' +
-      people.map(p => `<option value="${p}" ${p === current ? 'selected' : ''}>${p}</option>`).join('');
+      people.map(p => `<option value="${esc(p)}" ${p === current ? 'selected' : ''}>${esc(p)}</option>`).join('');
   }
 
   function renderExpenses() {
@@ -466,8 +472,8 @@
       return `
         <div class="expense-item">
           <div>
-            <div class="expense-desc">${e.desc}</div>
-            <div class="expense-meta">${e.payer} paid · ${splitDesc}</div>
+            <div class="expense-desc">${esc(e.desc)}</div>
+            <div class="expense-meta">${esc(e.payer)} paid · ${splitDesc}</div>
           </div>
           <div style="display:flex;align-items:center;gap:12px">
             <span class="expense-amount">${currency}${e.amount.toFixed(2)}</span>
@@ -492,7 +498,7 @@
                   : 'settled up';
       return `
         <div class="balance-item">
-          <span class="balance-name">${name}</span>
+          <span class="balance-name">${esc(name)}</span>
           <span class="balance-amount ${cls}">${label}</span>
         </div>
       `;
@@ -507,9 +513,9 @@
     }
     el.innerHTML = settlements.map(s => `
       <div class="settlement-item">
-        <span>${s.from}</span>
+        <span>${esc(s.from)}</span>
         <span class="settle-arrow">→</span>
-        <span>${s.to}</span>
+        <span>${esc(s.to)}</span>
         <span class="settle-amount">${currency}${s.amount.toFixed(2)}</span>
       </div>
     `).join('');
