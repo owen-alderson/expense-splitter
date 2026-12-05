@@ -471,7 +471,7 @@
     }
     el.innerHTML = expenses.map(e => {
       const splitDesc = e.splitMode === 'equal'
-        ? `Split equally among ${people.length}`
+        ? `Split equally among ${Object.keys(e.shares).length}`
         : e.splitMode === 'selected'
           ? `Split among ${Object.keys(e.shares).length}`
           : 'Custom split';
