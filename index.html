@@ -289,7 +289,7 @@
 
   function removePerson(index) {
     const name = people[index];
-    if (expenses.some(e => e.payer === name || name in e.shares)) {
+    if (expenses.some(e => e.payer === name || Object.hasOwn(e.shares, name))) {
       alert(`${name} is part of existing expenses and can't be removed.`);
       return;
     }
