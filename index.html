@@ -261,16 +261,43 @@
 
   // ── Currency ───────────────────────────────────────────────────────────────
 
+  // Yen has no minor unit, so yen amounts and shares are whole numbers, shown without decimals.
+  function places() { return currency === '¥' ? 0 : 2; }
+  function roundMoney(x) { const f = 10 ** places(); return Math.round(x * f) / f; }
+  function money(x) { return currency + x.toFixed(places()); }
+
   document.getElementById('currency-select').addEventListener('change', e => {
+    // Amounts aren't converted, and yen is rounded to whole units, so switching between yen and a
+    // currency with cents would re-round amounts already entered and the totals would stop adding up.
+    if (expenses.length && (e.target.value === '¥') !== (currency === '¥')) {
+      alert(`Expenses are already logged in ${currency}. Clear them to switch to or from yen.`);
+      e.target.value = currency;
+      return;
+    }
     currency = e.target.value;
+    renderUnits();
     render();
   });
+
+  // Inputs take whole yen, or cents in other currencies.
+  function renderUnits() {
+    const step = places() ? '0.01' : '1', placeholder = places() ? '0.00' : '0';
+    document.querySelectorAll('#amount-input, #custom-split-grid input').forEach(input => {
+      input.step = step;
+      input.placeholder = placeholder;
+    });
+  }
 
   // ── People ─────────────────────────────────────────────────────────────────
 
   document.getElementById('person-input').addEventListener('keydown', e => {
     if (e.key === 'Enter') addPerson();
   });
+
+  // Names and descriptions are typed by the user; escape them before they go into HTML.
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  }
 
   function addPerson() {
     const input = document.getElementById('person-input');
@@ -282,8 +309,9 @@
     render();
   }
 
-  function removePerson(name) {
-    if (expenses.some(e => e.payer === name || name in e.shares)) {
+  function removePerson(index) {
+    const name = people[index];
+    if (expenses.some(e => e.payer === name || Object.hasOwn(e.shares, name))) {
       alert(`${name} is part of existing expenses and can't be removed.`);
       return;
     }
@@ -308,26 +336,28 @@
     const el = document.getElementById('checkbox-list');
     el.innerHTML = people.map(p => `
       <label class="checkbox-label">
-        <input type="checkbox" value="${p}" checked /> ${p}
+        <input type="checkbox" value="${esc(p)}" checked /> ${esc(p)}
       </label>
     `).join('');
   }
 
   function renderCustomGrid() {
     const el = document.getElementById('custom-split-grid');
-    el.innerHTML = people.map(p => `
+    el.innerHTML = people.map((p, i) => `
       <div class="custom-person-row">
-        <span>${p}</span>
-        <input type="number" id="custom-${p}" placeholder="0.00" min="0" step="0.01" />
+        <span>${esc(p)}</span>
+        <input type="number" id="custom-${i}" placeholder="0.00" min="0" step="0.01" />
       </div>
     `).join('');
+    renderUnits();
   }
 
   // ── Add expense ────────────────────────────────────────────────────────────
 
   function addExpense() {
     const desc = document.getElementById('desc-input').value.trim();
-    const amount = parseFloat(document.getElementById('amount-input').value);
+    // Whole cents (or yen), so the payer is credited exactly what the shares add up to
+    const amount = roundMoney(parseFloat(document.getElementById('amount-input').value));
     const payer = document.getElementById('payer-select').value;
 
     if (!desc) { alert('Add a description.'); return; }
@@ -338,24 +368,27 @@
     let shares = {};
 
     if (splitMode === 'equal') {
-      const share = amount / people.length;
-      people.forEach(p => shares[p] = share);
+      shares = splitEvenly(amount, people);
 
     } else if (splitMode === 'selected') {
       const checked = [...document.querySelectorAll('#checkbox-list input:checked')].map(el => el.value);
       if (checked.length === 0) { alert('Select at least one person to split among.'); return; }
-      const share = amount / checked.length;
-      checked.forEach(p => shares[p] = share);
+      shares = splitEvenly(amount, checked);
 
     } else {
       let total = 0;
-      people.forEach(p => {
-        const val = parseFloat(document.getElementById(`custom-${p}`)?.value || 0);
-        shares[p] = isNaN(val) ? 0 : val;
-        total += shares[p];
-      });
-      if (Math.abs(total - amount) > 0.01) {
-        alert(`Custom amounts total ${currency}${total.toFixed(2)} but expense is ${currency}${amount.toFixed(2)}. They must match.`);
+      for (const [i, p] of people.entries()) {
+        const val = parseFloat(document.getElementById(`custom-${i}`)?.value || 0) || 0;
+        if (val < 0 || roundMoney(val) !== val) {
+          alert(`${p}'s amount must be ${places() ? 'whole cents' : 'whole yen'} and not negative.`);
+          return;
+        }
+        shares[p] = val;
+        total += val;
+      }
+      // Exactly equal: the payer is credited the amount, so shares a cent short would leave a cent unpaid
+      if (Math.round((total - amount) * 10 ** places()) !== 0) {
+        alert(`Custom amounts total ${money(total)} but expense is ${money(amount)}. They must match.`);
         return;
       }
     }
@@ -381,6 +414,14 @@
 
   // ── Calculations ───────────────────────────────────────────────────────────
 
+  // Whole cents (whole yen for ¥) that add up to the amount: $10 over 3 is 3.34, 3.33, 3.33, not 3.333... each,
+  // which shows as 3.33 three times and loses a cent between balances and settlements.
+  function splitEvenly(amount, names) {
+    const f = 10 ** places(), units = Math.round(amount * f), base = Math.floor(units / names.length);
+    const extra = units - base * names.length;
+    return Object.fromEntries(names.map((name, i) => [name, (base + (i < extra ? 1 : 0)) / f]));
+  }
+
   function calcBalances() {
     const balances = {};
     people.forEach(p => balances[p] = 0);
@@ -397,7 +438,7 @@
     // Greedy debt simplification: match largest debtor with largest creditor
     const creditors = [], debtors = [];
     Object.entries(balances).forEach(([name, bal]) => {
-      const b = Math.round(bal * 100) / 100;
+      const b = roundMoney(bal);
       if (b > 0.005) creditors.push({ name, amount: b });
       else if (b < -0.005) debtors.push({ name, amount: -b });
     });
@@ -436,10 +477,10 @@
       el.innerHTML = '<span class="empty-state">No people yet — add someone above.</span>';
       return;
     }
-    el.innerHTML = people.map(p => `
+    el.innerHTML = people.map((p, i) => `
       <div class="pill">
-        ${p}
-        <button onclick="removePerson('${p}')" title="Remove">×</button>
+        ${esc(p)}
+        <button onclick="removePerson(${i})" title="Remove">×</button>
       </div>
     `).join('');
   }
@@ -448,7 +489,7 @@
     const sel = document.getElementById('payer-select');
     const current = sel.value;
     sel.innerHTML = '<option value="">— select —</option>' +
-      people.map(p => `<option value="${p}" ${p === current ? 'selected' : ''}>${p}</option>`).join('');
+      people.map(p => `<option value="${esc(p)}" ${p === current ? 'selected' : ''}>${esc(p)}</option>`).join('');
   }
 
   function renderExpenses() {
@@ -459,18 +500,18 @@
     }
     el.innerHTML = expenses.map(e => {
       const splitDesc = e.splitMode === 'equal'
-        ? `Split equally among ${people.length}`
+        ? `Split equally among ${Object.keys(e.shares).length}`
         : e.splitMode === 'selected'
           ? `Split among ${Object.keys(e.shares).length}`
           : 'Custom split';
       return `
         <div class="expense-item">
           <div>
-            <div class="expense-desc">${e.desc}</div>
-            <div class="expense-meta">${e.payer} paid · ${splitDesc}</div>
+            <div class="expense-desc">${esc(e.desc)}</div>
+            <div class="expense-meta">${esc(e.payer)} paid · ${splitDesc}</div>
           </div>
           <div style="display:flex;align-items:center;gap:12px">
-            <span class="expense-amount">${currency}${e.amount.toFixed(2)}</span>
+            <span class="expense-amount">${money(e.amount)}</span>
             <button class="btn btn-ghost" onclick="removeExpense(${e.id})">✕</button>
           </div>
         </div>
@@ -485,14 +526,14 @@
       return;
     }
     el.innerHTML = Object.entries(balances).map(([name, bal]) => {
-      const rounded = Math.round(bal * 100) / 100;
+      const rounded = roundMoney(bal);
       const cls = rounded > 0.005 ? 'positive' : rounded < -0.005 ? 'negative' : 'zero';
-      const label = rounded > 0.005 ? `gets back ${currency}${rounded.toFixed(2)}`
-                  : rounded < -0.005 ? `owes ${currency}${Math.abs(rounded).toFixed(2)}`
+      const label = rounded > 0.005 ? `gets back ${money(rounded)}`
+                  : rounded < -0.005 ? `owes ${money(Math.abs(rounded))}`
                   : 'settled up';
       return `
         <div class="balance-item">
-          <span class="balance-name">${name}</span>
+          <span class="balance-name">${esc(name)}</span>
           <span class="balance-amount ${cls}">${label}</span>
         </div>
       `;
@@ -507,10 +548,10 @@
     }
     el.innerHTML = settlements.map(s => `
       <div class="settlement-item">
-        <span>${s.from}</span>
+        <span>${esc(s.from)}</span>
         <span class="settle-arrow">→</span>
-        <span>${s.to}</span>
-        <span class="settle-amount">${currency}${s.amount.toFixed(2)}</span>
+        <span>${esc(s.to)}</span>
+        <span class="settle-amount">${money(s.amount)}</span>
       </div>
     `).join('');
   }
