@@ -267,9 +267,26 @@
   function money(x) { return currency + x.toFixed(places()); }
 
   document.getElementById('currency-select').addEventListener('change', e => {
+    // Amounts aren't converted, and yen is rounded to whole units, so switching between yen and a
+    // currency with cents would re-round amounts already entered and the totals would stop adding up.
+    if (expenses.length && (e.target.value === '¥') !== (currency === '¥')) {
+      alert(`Expenses are already logged in ${currency}. Clear them to switch to or from yen.`);
+      e.target.value = currency;
+      return;
+    }
     currency = e.target.value;
+    renderUnits();
     render();
   });
+
+  // Inputs take whole yen, or cents in other currencies.
+  function renderUnits() {
+    const step = places() ? '0.01' : '1', placeholder = places() ? '0.00' : '0';
+    document.querySelectorAll('#amount-input, #custom-split-grid input').forEach(input => {
+      input.step = step;
+      input.placeholder = placeholder;
+    });
+  }
 
   // ── People ─────────────────────────────────────────────────────────────────
 
@@ -332,6 +349,7 @@
         <input type="number" id="custom-${i}" placeholder="0.00" min="0" step="0.01" />
       </div>
     `).join('');
+    renderUnits();
   }
 
   // ── Add expense ────────────────────────────────────────────────────────────
@@ -359,12 +377,17 @@
 
     } else {
       let total = 0;
-      people.forEach((p, i) => {
-        const val = parseFloat(document.getElementById(`custom-${i}`)?.value || 0);
-        shares[p] = isNaN(val) ? 0 : roundMoney(val);
-        total += shares[p];
-      });
-      if (Math.abs(total - amount) > 0.01) {
+      for (const [i, p] of people.entries()) {
+        const val = parseFloat(document.getElementById(`custom-${i}`)?.value || 0) || 0;
+        if (val < 0 || roundMoney(val) !== val) {
+          alert(`${p}'s amount must be ${places() ? 'whole cents' : 'whole yen'} and not negative.`);
+          return;
+        }
+        shares[p] = val;
+        total += val;
+      }
+      // Exactly equal: the payer is credited the amount, so shares a cent short would leave a cent unpaid
+      if (Math.round((total - amount) * 10 ** places()) !== 0) {
         alert(`Custom amounts total ${money(total)} but expense is ${money(amount)}. They must match.`);
         return;
       }
